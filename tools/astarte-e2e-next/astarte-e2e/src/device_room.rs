@@ -11,11 +11,14 @@ use crate::{
     config::Config, config::DeviceConfig, device_client, interfaces::AstarteClient, room::Room,
 };
 use astarte_device_sdk::AstarteData::Integer;
-use astarte_device_sdk::client::ClientConnection;
-use astarte_device_sdk::pairing::api::{CERTIFICATE_FILE, CREDENTIAL_FILE};
-use astarte_device_sdk::{
-    EventLoop, pairing::api::registration::generate_random_uuid, transport::mqtt::Credential,
+use astarte_device_sdk::Client;
+use astarte_device_sdk::Connection as _;
+use astarte_device_sdk::transport::mqtt::{
+    Credential, pairing::registration::generate_random_uuid,
 };
+
+const CREDENTIAL_FILE: &str = "credential";
+const CERTIFICATE_FILE: &str = "certificate.pem";
 
 use eyre::{Context, OptionExt, ensure};
 use reqwest::Url;
