@@ -3,7 +3,7 @@ use clap::ValueEnum;
 
 use std::time::Duration;
 
-use astarte_device_sdk::pairing::api::registration::generate_random_uuid;
+use astarte_device_sdk::transport::mqtt::pairing::registration::generate_random_uuid;
 use eyre::{bail, ensure};
 use tracing::info;
 
