@@ -237,6 +237,10 @@ defmodule Astarte.DataUpdaterPlantWeb.Telemetry do
       ),
       counter("astarte.data_updater_plant.encrypted_message_handling_failure.count",
         tags: [:realm, :reason]
+      ),
+      counter("astarte.data_updater_plant.shared_secret_reset_failure.count",
+        tags: [:realm, :reason],
+        description: "Failed attempts to clear the device shared secret from the database"
       )
     ]
   end
