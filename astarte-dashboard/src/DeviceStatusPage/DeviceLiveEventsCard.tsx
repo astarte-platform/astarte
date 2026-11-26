@@ -18,7 +18,6 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import { Badge, Card } from 'react-bootstrap';
-import _ from 'lodash';
 
 import AstarteClient, {
   AstarteDeviceEvent,
@@ -164,7 +163,7 @@ const Timestamp = ({ children }: TimestampProps): React.ReactElement => {
   return <small className="text-secondary font-monospace me-2">{`[${formattedTimestamp}]`}</small>;
 };
 
-const deviceErrorNameToString = (errorName: string): string => {
+export const deviceErrorNameToString = (errorName: string): string => {
   switch (errorName) {
     case 'write_on_server_owned_interface':
       return 'Write on a server owned interface';
@@ -180,6 +179,9 @@ const deviceErrorNameToString = (errorName: string): string => {
 
     case 'interface_loading_failed':
       return 'Interface loading failed';
+
+    case 'interface_not_in_introspection':
+      return 'Interface not in introspection';
 
     case 'ambiguous_path':
       return 'Ambiguous path';
@@ -375,17 +377,30 @@ const EventDelegate = ({ event }: EventDelegateProps) => {
 interface DeviceLiveEventsViewProps {
   astarte: AstarteClient;
   deviceId: string;
+  onDeviceError?: (event: AstarteDeviceErrorEvent) => void;
+  onDeviceConnected?: (event: AstarteDeviceConnectedEvent) => void;
 }
 
 const DeviceLiveEventsView = ({
   astarte,
   deviceId,
+  onDeviceError,
+  onDeviceConnected,
 }: DeviceLiveEventsViewProps): React.ReactElement => {
   const [deviceEvents, setDeviceEvents] = useState<RenderableEvent[]>([]);
 
-  const registerEvent = (event: RenderableEvent) => {
-    setDeviceEvents((oldEvents: RenderableEvent[]) => [...oldEvents, event]);
-  };
+  const registerEvent = useCallback(
+    (event: RenderableEvent) => {
+      setDeviceEvents((oldEvents: RenderableEvent[]) => [...oldEvents, event]);
+      if (onDeviceError && event instanceof AstarteDeviceErrorEvent) {
+        onDeviceError(event);
+      }
+      if (onDeviceConnected && event instanceof AstarteDeviceConnectedEvent) {
+        onDeviceConnected(event);
+      }
+    },
+    [onDeviceError, onDeviceConnected],
+  );
 
   const sendErrorMessage = useCallback(
     (errorMessage: string) =>
@@ -394,7 +409,7 @@ const DeviceLiveEventsView = ({
         level: 'error',
         timestamp: Date.now(),
       }),
-    [],
+    [registerEvent],
   );
 
   const sendInfoMessage = useCallback(
@@ -404,7 +419,7 @@ const DeviceLiveEventsView = ({
         level: 'info',
         timestamp: Date.now(),
       }),
-    [],
+    [registerEvent],
   );
 
   useEffect(() => {
@@ -429,7 +444,7 @@ const DeviceLiveEventsView = ({
         astarte.leaveRoom(room);
       });
     };
-  }, [deviceId, astarte, sendErrorMessage, sendInfoMessage]);
+  }, [deviceId, astarte, sendErrorMessage, sendInfoMessage, registerEvent]);
 
   return (
     <div className="device-event-container p-3">
@@ -445,16 +460,25 @@ const DeviceLiveEventsView = ({
 interface DeviceLiveEventsCardProps {
   astarte: AstarteClient;
   deviceId: string;
+  onDeviceError?: (event: AstarteDeviceErrorEvent) => void;
+  onDeviceConnected?: (event: AstarteDeviceConnectedEvent) => void;
 }
 
 const DeviceLiveEventsCard = ({
   astarte,
   deviceId,
+  onDeviceError,
+  onDeviceConnected,
 }: DeviceLiveEventsCardProps): React.ReactElement => (
   <FullHeightCard xs={12} className="mb-4">
     <Card.Header as="h5">Device Live Events</Card.Header>
     <Card.Body className="d-flex flex-column">
-      <DeviceLiveEventsView astarte={astarte} deviceId={deviceId} />
+      <DeviceLiveEventsView
+        astarte={astarte}
+        deviceId={deviceId}
+        onDeviceError={onDeviceError}
+        onDeviceConnected={onDeviceConnected}
+      />
     </Card.Body>
   </FullHeightCard>
 );

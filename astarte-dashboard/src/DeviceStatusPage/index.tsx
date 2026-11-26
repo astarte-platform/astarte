@@ -17,10 +17,10 @@
 */
 
 import React, { useCallback, useMemo, useState } from 'react';
-import { Col, Container, Form, Row, Spinner } from 'react-bootstrap';
+import { Col, Container, Form, Row, Spinner, Alert } from 'react-bootstrap';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 
-import type { AstarteDevice } from 'astarte-client';
+import type { AstarteDevice, AstarteDeviceErrorEvent } from 'astarte-client';
 import BackButton from '../ui/BackButton';
 import Empty from '../components/Empty';
 import WaitForData from '../components/WaitForData';
@@ -160,8 +160,33 @@ const DeviceStatusPage = (): React.ReactElement => {
   const groupsFetcher = useFetch(() => astarte.client.getGroupList());
   const [devicePageAlers, devicePageAlersController] = useAlerts();
   const [activeModal, setActiveModal] = useState<PageModal | null>(null);
+  const [missingInterfaces, setMissingInterfaces] = useState<Map<string, string | null>>(new Map());
   const [confirmString, setConfirmString] = useState('');
   const canDelete = confirmString === deviceId;
+
+  const handleDeviceError = useCallback((event: AstarteDeviceErrorEvent) => {
+    if (
+      event.errorName === 'interface_loading_failed' &&
+      event.metadata &&
+      typeof event.metadata.interface === 'string'
+    ) {
+      const interfaceName = event.metadata.interface.replace(/^"|"$/g, '');
+      const majorVersion = event.metadata.interface_major_version ?? null;
+      if (!interfaceName) {
+        return;
+      }
+      setMissingInterfaces((prev) => {
+        const next = new Map(prev);
+        const existingMajor = next.get(interfaceName) ?? null;
+        next.set(interfaceName, majorVersion ?? existingMajor);
+        return next;
+      });
+    }
+  }, []);
+
+  const handleDeviceConnected = useCallback(() => {
+    setMissingInterfaces(new Map());
+  }, []);
 
   const unjoinedGroups = useMemo(() => {
     if (deviceFetcher.status === 'ok' && groupsFetcher.status === 'ok') {
@@ -414,7 +439,48 @@ const DeviceStatusPage = (): React.ReactElement => {
                 <ExchangedBytesCard astarte={astarte.client} device={device} />
               )}
               <DeviceStatusEventsCard device={device} />
-              <DeviceLiveEventsCard astarte={astarte.client} deviceId={device.id} />
+              {missingInterfaces.size > 0 && (
+                <Col xs={12} className="mb-4">
+                  <Alert
+                    variant="warning"
+                    onClose={() => setMissingInterfaces(new Map())}
+                    dismissible
+                  >
+                    <Alert.Heading>Interface loading failed</Alert.Heading>
+                    <p>
+                      The device tried to use the following interfaces that are not installed in
+                      this realm:
+                    </p>
+                    <ul>
+                      {Array.from(missingInterfaces.entries()).map(
+                        ([interfaceName, majorVersion]) => (
+                          <li key={interfaceName}>
+                            <strong>{interfaceName}</strong>
+                            {majorVersion != null && (
+                              <>
+                                {' '}
+                                (major version <strong>{majorVersion}</strong>)
+                              </>
+                            )}
+                          </li>
+                        ),
+                      )}
+                    </ul>
+                    <hr />
+                    <div className="d-flex justify-content-end">
+                      <Link to="/interfaces/new" className="btn btn-warning">
+                        Install Interfaces
+                      </Link>
+                    </div>
+                  </Alert>
+                </Col>
+              )}
+              <DeviceLiveEventsCard
+                astarte={astarte.client}
+                deviceId={device.id}
+                onDeviceError={handleDeviceError}
+                onDeviceConnected={handleDeviceConnected}
+              />
             </Row>
           );
         }}
