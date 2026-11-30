@@ -53,6 +53,13 @@ defmodule Astarte.TestSuite.Helpers.InstanceTest do
   end
 
   describe "instance database" do
+    test "rejects a context for a different instance before migration" do
+      context = InstanceHelper.setup(%{})
+      :ok = InstanceHelper.bind(%{instance_id: "anotherinstance"})
+
+      assert_raise MatchError, fn -> InstanceHelper.data(context) end
+    end
+
     @tag :integration
     test "migrates the isolated astarte keyspace" do
       context = migrated_context()

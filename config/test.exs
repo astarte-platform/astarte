@@ -11,6 +11,8 @@ config :astarte_appengine_api,
 config :stream_data,
   max_runs: 50
 
+config :astarte_test_suite, :binding_provider, Astarte.TestSupport.MimicBindings
+
 config :astarte_appengine_api,
        :test_priv_key,
        {%{kty: :jose_jwk_kty_rsa},
