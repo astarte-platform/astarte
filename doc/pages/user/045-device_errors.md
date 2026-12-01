@@ -27,11 +27,13 @@ interface with the same name and version but different contents.
 
 ## `interface_loading_failed`
 
-The target interface was not found in the database. Usually this means the interface is not
-installed in the realm, but the error can also derive from the database being temporarily
-unavailable. During `/emptyCache` property resends, the device-error event includes `interface` and
-`interface_major_version` metadata for the affected introspected interface. The major version is
-reported because that is the version used to load the interface.
+The target interface was not found in the database, or the database was temporarily unavailable.
+When a device declares an uninstalled interface in its introspection, Astarte allows the device to
+connect and publish data on its valid interfaces, while emitting this error event for every missing
+interface during `/emptyCache` property resends (with `interface` and `interface_major_version`
+metadata; the major version is reported because that is the version used to load the interface).
+Messages published on the missing interface are discarded with this error until the interface is
+installed in the realm.
 
 ## `ambiguous_path`
 
@@ -75,8 +77,12 @@ protocol](https://docs.astarte-platform.org/astarte/1.0/080-mqtt-v1-protocol.htm
 
 ## `resend_interface_properties_failed`
 
-Data Updater Plant failed to resend the properties of an interface. This could result from the
-device declaring a uninstalled properties interface in its introspection right before an emptyCache.
+Data Updater Plant failed to resend the properties of a server-owned interface to the device during
+an `/emptyCache` operation.
+
+## `interface_not_in_introspection`
+
+The device published data on an interface that is not declared in its current introspection.
 
 ## `empty_cache_error`
 
