@@ -16,6 +16,8 @@
 # limitations under the License.
 #
 
+Code.require_file("../../../test/support/astarte_test_suite_mimic.ex", __DIR__)
+
 Mimic.copy(Astarte.DataAccess.Config)
 Mimic.copy(Astarte.DataAccess.Database)
 Mimic.copy(Astarte.DataAccess.Repo)

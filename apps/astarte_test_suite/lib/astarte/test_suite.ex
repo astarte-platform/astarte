@@ -1,7 +1,7 @@
 #
 # This file is part of Astarte.
 #
-# Copyright 2026 SECO Mind Srl
+# Copyright 2026 Clea Srl
 #
 # Licensed under the Apache License, Version 2.0 (the "License");
 # you may not use this file except in compliance with the License.
@@ -42,6 +42,25 @@ defmodule Astarte.TestSuite do
 
   The keyword list order is irrelevant for graph-managed cases. The resulting
   load order is always derived from the suite graph.
+
+  ### Instance binding
+
+  Tests that load the `:instance` case, either directly or through another
+  case, need an `Astarte.TestSuite.Binding` provider. Configure the provider once
+  for the test run:
+
+      config :astarte_test_suite, :binding_provider, MyApp.TestBindings
+
+  Astarte's umbrella already selects the shared Mimic provider in
+  `config/test.exs`. In the application's `test/test_helper.exs`, load it and
+  prepare the configuration module before calling `ExUnit.start/1`:
+
+      Code.require_file("../../../test/support/astarte_test_suite_mimic.ex", __DIR__)
+      Mimic.copy(Astarte.DataAccess.Config)
+
+  The suite binds the instance before migrations in `setup_all` and binds the
+  same identifier in the process of each test. With private bindings, test
+  modules can run concurrently and only need to declare their cases.
 
   ## Graph
 

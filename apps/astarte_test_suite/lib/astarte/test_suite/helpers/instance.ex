@@ -26,7 +26,10 @@ defmodule Astarte.TestSuite.Helpers.Instance do
   alias Astarte.DataAccess.Database
   alias Astarte.DataAccess.Realms.Realm
   alias Astarte.DataAccess.Repo
+  alias Astarte.TestSuite.Binding
 
+  @doc false
+  @spec setup(map()) :: map()
   def setup(context) do
     instance_id = unique_instance_id()
     bind_instance(instance_id)
@@ -41,7 +44,10 @@ defmodule Astarte.TestSuite.Helpers.Instance do
     })
   end
 
+  @doc false
+  @spec data(map()) :: map()
   def data(%{instance_keyspace: instance_keyspace} = context) do
+    ^instance_keyspace = Realm.astarte_keyspace_name()
     statement = create_keyspace_statement(instance_keyspace)
     Repo.query!(statement)
     :ok = Database.migrate()
@@ -58,21 +64,19 @@ defmodule Astarte.TestSuite.Helpers.Instance do
     })
   end
 
-  def bind(%{instance_id: instance_id}) do
-    bind_instance(instance_id)
-    :ok
-  end
+  @doc false
+  @spec bind(map()) :: :ok
+  def bind(%{instance_id: instance_id}), do: bind_instance(instance_id)
 
   defp unique_instance_id do
     "instance" <> Integer.to_string(System.unique_integer([:positive]))
   end
 
   defp bind_instance(instance_id) do
-    Mimic.set_mimic_private()
-
-    Config
-    |> Mimic.stub(:astarte_instance_id, fn -> {:ok, instance_id} end)
-    |> Mimic.stub(:astarte_instance_id!, fn -> instance_id end)
+    provider = Binding.provider!()
+    :ok = provider.bind_instance(instance_id)
+    ^instance_id = Config.astarte_instance_id!()
+    :ok
   end
 
   defp create_keyspace_statement(keyspace) do
