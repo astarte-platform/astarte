@@ -11,11 +11,10 @@ use crate::{
     config::Config, config::DeviceConfig, device_client, interfaces::AstarteClient, room::Room,
 };
 use astarte_device_sdk::AstarteData::Integer;
-use astarte_device_sdk::client::ClientConnection;
-use astarte_device_sdk::pairing::api::{CERTIFICATE_FILE, CREDENTIAL_FILE};
-use astarte_device_sdk::{
-    EventLoop, pairing::api::registration::generate_random_uuid, transport::mqtt::Credential,
-};
+use astarte_device_sdk::Client;
+use astarte_device_sdk::Connection as _;
+use astarte_device_sdk::transport::mqtt::pairing::registration::generate_random_uuid;
+use astarte_device_sdk::transport::mqtt::Credential;
 
 use eyre::{Context, OptionExt, ensure};
 use reqwest::Url;
@@ -67,7 +66,7 @@ impl Connection {
         match &self.credential {
             Credential::Secret { credentials_secret } => Ok(credentials_secret.clone()),
             Credential::ParingToken { .. } => {
-                tokio::fs::read_to_string(self.store.path().join(CREDENTIAL_FILE))
+                tokio::fs::read_to_string(self.store.path().join("credential"))
                     .await
                     .wrap_err("couldn't read the credentials secret")
             }
@@ -76,7 +75,7 @@ impl Connection {
 
     /// Certificate currently stored by the device.
     pub async fn certificate_pem(&self) -> eyre::Result<String> {
-        tokio::fs::read_to_string(self.store.path().join(CERTIFICATE_FILE))
+        tokio::fs::read_to_string(self.store.path().join("certificate.pem"))
             .await
             .wrap_err("couldn't read the certificate")
     }
@@ -201,7 +200,16 @@ impl ConnectionBuilder {
     /// through the pairing API using the JWT as pairing token.
     #[cfg(feature = "clap")]
     pub fn new_random() -> eyre::Result<Self> {
-        Ok(Self::new(Config::from_env()?, generate_random_uuid()))
+        let config = crate::config::Config::from_env()
+            .map_err(|err| eyre::eyre!("failed to parse config from environment/args: {err}"))?;
+
+        Ok(Self {
+            config,
+            device_id: generate_random_uuid(),
+            credentials_secret: None,
+            receive_interface_data: true,
+            volatile_triggers: vec![],
+        })
     }
 
     /// Authenticate the device with the credentials secret instead of
