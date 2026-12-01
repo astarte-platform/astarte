@@ -217,6 +217,28 @@ defmodule Astarte.DataUpdaterPlant.DataUpdater.Server do
   end
 
   @impl GenServer
+  def handle_info({:interface_installed, topic, interface_name, interface_major}, state) do
+    timeout = Config.data_updater_deactivation_interval_ms!()
+
+    Phoenix.PubSub.unsubscribe(Astarte.DataUpdaterPlant.PubSub, topic)
+    state = %{state | subscribed_topics: MapSet.delete(state.subscribed_topics, topic)}
+
+    new_state =
+      if Map.get(state.introspection, interface_name) == interface_major do
+        timestamp = DateTime.utc_now() |> DateTime.to_unix(:microsecond) |> Kernel.*(10)
+
+        case Core.Device.ask_clean_session(state, timestamp) do
+          {:ok, updated_state} -> updated_state
+          {:error, :clean_session_failed} -> state
+        end
+      else
+        state
+      end
+
+    {:noreply, new_state, timeout}
+  end
+
+  @impl GenServer
   def handle_info({:DOWN, _, :process, pid, :normal}, %{message_tracker: pid} = state) do
     timeout = Config.data_updater_deactivation_interval_ms!()
 

@@ -224,7 +224,7 @@ defmodule Astarte.DataUpdaterPlant.DataUpdater.Core.DeviceTest do
   end
 
   describe "resend_all_properties/1" do
-    test "returns the interface major version when interface cache miss occurs", %{state: state} do
+    test "returns interface_loading_failed when interface cache miss occurs", %{state: state} do
       interface_name = "com.example.Interface"
       major_version = 1
       state = %{state | introspection: %{interface_name => major_version}}
@@ -234,6 +234,40 @@ defmodule Astarte.DataUpdaterPlant.DataUpdater.Core.DeviceTest do
                                                                 _state_acc ->
         {:error, :interface_loading_failed}
       end)
+
+      assert {:error, {:interface_loading_failed, interface_name, major_version}} ==
+               Core.Device.resend_all_properties(state)
+    end
+
+    test "returns missing interface when interface is not found", %{
+      realm_name: realm_name,
+      state: state
+    } do
+      interface_name = "com.example.UninstalledInterface"
+      major_version = 1
+      device_id = DeviceGenerator.id() |> Enum.at(0)
+      keyspace = Realm.keyspace_name(realm_name)
+
+      device_row = %DatabaseDevice{
+        device_id: device_id,
+        introspection: %{interface_name => major_version}
+      }
+
+      Repo.insert!(device_row, prefix: keyspace)
+      on_exit(fn -> Repo.delete(device_row, prefix: keyspace) end)
+
+      state = %{state | device_id: device_id, introspection: %{interface_name => major_version}}
+
+      assert {:ok, state, [{interface_name, major_version}]} ==
+               Core.Device.resend_all_properties(state)
+    end
+
+    test "returns interface_loading_failed when interface is not in introspection in DB", %{
+      state: state
+    } do
+      interface_name = "com.example.Interface"
+      major_version = 1
+      state = %{state | introspection: %{interface_name => major_version}}
 
       assert {:error, {:interface_loading_failed, interface_name, major_version}} ==
                Core.Device.resend_all_properties(state)

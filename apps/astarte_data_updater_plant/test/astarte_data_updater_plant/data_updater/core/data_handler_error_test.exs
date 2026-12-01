@@ -151,13 +151,87 @@ defmodule Astarte.DataUpdaterPlant.DataUpdater.Core.DataHandlerErrorTest do
         gen_context(state, interfaces)
         |> Enum.at(0)
 
-      expect(Core.Error, :handle_error, fn rec_context, _error ->
+      expect(Core.Error, :handle_error, fn rec_context, error ->
         assert similar_context?(context, rec_context)
+        assert error.error_name == "interface_loading_failed"
         state
       end)
 
       expect(Core.Interface, :maybe_handle_cache_miss, fn nil, ^interface, ^state ->
         {:error, :interface_loading_failed}
+      end)
+
+      assert ^state =
+               DataHandler.handle_data(
+                 state,
+                 interface,
+                 path,
+                 payload,
+                 message_id,
+                 timestamp
+               )
+    end
+
+    test "an uninstalled interface cache miss without asking a clean session", test_context do
+      %{state: state, interfaces: interfaces} = test_context
+
+      %{
+        state: state,
+        interface: interface,
+        message_id: message_id,
+        path: path,
+        timestamp: timestamp,
+        payload: payload
+      } =
+        context =
+        gen_context(state, interfaces)
+        |> Enum.at(0)
+
+      expect(Core.Error, :handle_error, fn rec_context, error, opts ->
+        assert similar_context?(context, rec_context)
+        assert error.error_name == "interface_loading_failed"
+        assert opts[:ask_clean_session] == false
+        state
+      end)
+
+      expect(Core.Interface, :maybe_handle_cache_miss, fn nil, ^interface, ^state ->
+        {:error, :interface_not_found}
+      end)
+
+      assert ^state =
+               DataHandler.handle_data(
+                 state,
+                 interface,
+                 path,
+                 payload,
+                 message_id,
+                 timestamp
+               )
+    end
+
+    test "an interface not in introspection cache miss", test_context do
+      %{state: state, interfaces: interfaces} = test_context
+
+      %{
+        state: state,
+        interface: interface,
+        message_id: message_id,
+        path: path,
+        timestamp: timestamp,
+        payload: payload
+      } =
+        context =
+        gen_context(state, interfaces)
+        |> Enum.at(0)
+
+      expect(Core.Error, :handle_error, fn rec_context, error ->
+        assert similar_context?(context, rec_context)
+        assert error.error_name == "interface_not_in_introspection"
+        state
+      end)
+
+      expect(Core.Interface, :maybe_handle_cache_miss, fn nil, ^interface, ^state ->
+        {:error, :interface_not_in_introspection}
       end)
 
       assert ^state =

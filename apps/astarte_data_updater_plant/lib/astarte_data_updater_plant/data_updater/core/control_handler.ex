@@ -25,7 +25,6 @@ defmodule Astarte.DataUpdaterPlant.DataUpdater.Core.ControlHandler do
   alias Astarte.DataUpdaterPlant.DataUpdater.Core
 
   alias Astarte.Core.Device
-  alias Astarte.DataUpdaterPlant.DataUpdater.Core
   alias Astarte.DataUpdaterPlant.DataUpdater.PayloadsDecoder
   alias Astarte.DataUpdaterPlant.DataUpdater.Queries
   alias Astarte.DataUpdaterPlant.DataUpdater.State
@@ -215,7 +214,12 @@ defmodule Astarte.DataUpdaterPlant.DataUpdater.Core.ControlHandler do
 
             Core.Interface.gather_interface_property_paths(new_state.realm, interface_descriptor)
 
-          {:error, :interface_loading_failed} ->
+          {:error, reason}
+          when reason in [
+                 :interface_loading_failed,
+                 :interface_not_in_introspection,
+                 :interface_not_found
+               ] ->
             # Track failed interface loading
             :telemetry.execute(
               [:astarte, :data_updater_plant, :control_handler, :interface_loading],
@@ -333,7 +337,7 @@ defmodule Astarte.DataUpdaterPlant.DataUpdater.Core.ControlHandler do
     resend_start = System.monotonic_time()
 
     case Core.Device.resend_all_properties(state) do
-      {:ok, new_state} ->
+      {:ok, new_state, missing_interfaces} ->
         # Track successful properties resend
         :telemetry.execute(
           [:astarte, :data_updater_plant, :control_handler, :properties_resend],
@@ -341,7 +345,9 @@ defmodule Astarte.DataUpdaterPlant.DataUpdater.Core.ControlHandler do
           %{realm: state.realm, result: "success"}
         )
 
-        {:ok, new_state}
+        updated_state = handle_missing_interfaces(missing_interfaces, new_state, timestamp)
+
+        {:ok, updated_state}
 
       {:error, {:interface_loading_failed, interface_name, major_version}} ->
         # Track interface loading failure
@@ -452,6 +458,29 @@ defmodule Astarte.DataUpdaterPlant.DataUpdater.Core.ControlHandler do
     )
 
     new_state
+  end
+
+  defp handle_missing_interfaces(missing_interfaces, state, timestamp) do
+    Enum.reduce(missing_interfaces, state, fn {interface_name, major_version}, acc_state ->
+      Core.Trigger.execute_device_error_triggers(
+        acc_state,
+        "interface_loading_failed",
+        %{
+          "interface" => interface_name,
+          "interface_major_version" => to_string(major_version)
+        },
+        timestamp
+      )
+
+      topic = "interface_installed:#{acc_state.realm}:#{interface_name}:#{major_version}"
+
+      if MapSet.member?(acc_state.subscribed_topics, topic) do
+        acc_state
+      else
+        Phoenix.PubSub.subscribe(Astarte.DataUpdaterPlant.PubSub, topic)
+        %{acc_state | subscribed_topics: MapSet.put(acc_state.subscribed_topics, topic)}
+      end
+    end)
   end
 
   defp generic_error(state, message_id, timestamp, reason) do
