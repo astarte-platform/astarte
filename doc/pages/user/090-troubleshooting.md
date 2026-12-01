@@ -19,7 +19,7 @@ Devices need to be able to connect to Astarte using SSL. Make sure that the cloc
 
 #### Some interfaces might be missing
 
-When a device reports an interface that Astarte doesn't have, it gets disconnected when the introspection is published. Make sure that all device interfaces have been previously installed on Astarte. Make also sure that interface name and major exactly matches installed version.
+When a device reports an interface that Astarte doesn't have, Astarte emits a device error event but allows the device to connect and publish data on its valid interfaces. However, the device will not be able to exchange data on the missing interface. Make sure that all device interfaces have been previously installed on Astarte. Make also sure that interface name and major exactly matches the installed version.
 
 #### Device is publishing unexpected or malformed data
 
