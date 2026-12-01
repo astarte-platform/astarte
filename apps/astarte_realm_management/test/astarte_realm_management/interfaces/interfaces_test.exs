@@ -20,6 +20,7 @@ defmodule Astarte.RealmManagement.InterfacesTest do
   use ExUnitProperties
 
   use Astarte.Cases.Data, async: true
+  use Mimic
 
   import ExUnit.CaptureLog
 
@@ -35,8 +36,14 @@ defmodule Astarte.RealmManagement.InterfacesTest do
 
   alias Astarte.RealmManagement.Interfaces
   alias Astarte.RealmManagement.Interfaces.Core
+  alias Astarte.RealmManagement.RPC.DataUpdaterPlant.Client
 
   @moduletag :interfaces
+
+  setup do
+    Mimic.stub(Client, :interface_installed_rpc, fn _realm, _name, _major -> :ok end)
+    :ok
+  end
 
   @interface_name "com.Some.Interface"
   @interface_major 0
@@ -109,6 +116,10 @@ defmodule Astarte.RealmManagement.InterfacesTest do
     end
 
     test "succeeds with valid attrs", %{realm: realm} do
+      expect(Client, :interface_installed_rpc, fn ^realm, @interface_name, @interface_major ->
+        :ok
+      end)
+
       assert {:ok, %Interface{} = interface} = Interfaces.install_interface(realm, @valid_attrs)
 
       assert %Interface{
@@ -126,6 +137,42 @@ defmodule Astarte.RealmManagement.InterfacesTest do
              } = mapping
 
       assert {:ok, [@interface_name]} = Interfaces.list_interfaces(realm)
+    end
+
+    test "succeeds even when DUP RPC notification fails", %{realm: realm} do
+      expect(Client, :interface_installed_rpc, fn ^realm, @interface_name, @interface_major ->
+        {:error, :rpc_failed}
+      end)
+
+      assert {:ok, %Interface{name: @interface_name}} =
+               Interfaces.install_interface(realm, @valid_attrs)
+
+      assert {:ok, [@interface_name]} = Interfaces.list_interfaces(realm)
+    end
+
+    test "succeeds asynchronously and notifies DUP when async: true", %{
+      realm: realm,
+      astarte_instance_id: astarte_instance_id
+    } do
+      async_name = "com.Some.AsyncInterface"
+      async_attrs = Map.put(@valid_attrs, "interface_name", async_name)
+      test_pid = self()
+
+      on_exit(fn ->
+        Database.setup_database_access(astarte_instance_id)
+        capture_log(fn -> Core.delete_interface(realm, async_name, @interface_major) end)
+      end)
+
+      expect(Client, :interface_installed_rpc, fn ^realm, ^async_name, @interface_major ->
+        send(test_pid, :interface_installed_notified)
+        :ok
+      end)
+
+      assert {:ok, %Interface{name: ^async_name}} =
+               Interfaces.install_interface(realm, async_attrs, async: true)
+
+      assert_receive :interface_installed_notified, 1000
+      assert {:ok, [^async_name]} = Interfaces.list_interfaces(realm)
     end
 
     test "fails with already installed interface", %{realm: realm} do
