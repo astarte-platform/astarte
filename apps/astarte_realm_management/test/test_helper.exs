@@ -30,4 +30,5 @@ Mimic.copy(Astarte.RealmManagement.RealmConfig.Queries)
 Mimic.copy(Astarte.RealmManagement.RPC.DataUpdaterPlant.Client)
 Mimic.copy(Astarte.RPC.Triggers)
 Mimic.copy(Task)
+
 ExUnit.start(capture_log: true)
