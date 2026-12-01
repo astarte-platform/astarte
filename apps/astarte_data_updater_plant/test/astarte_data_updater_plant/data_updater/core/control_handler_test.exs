@@ -115,6 +115,110 @@ defmodule Astarte.DataUpdaterPlant.DataUpdater.Core.ControlHandlerTest do
       )
     end
 
+    test "emits error triggers, subscribes, and continues if interface is not found",
+         context do
+      %{state: state, message_tracker: message_tracker, message_id: message_id} = context
+
+      interface_name = "com.example.Interface"
+      major_version = 1
+      state = %{state | introspection: %{interface_name => major_version}}
+
+      expect(Core.Trigger, :execute_device_error_triggers, fn _state,
+                                                              "interface_loading_failed",
+                                                              metadata,
+                                                              _ts ->
+        assert metadata == %{
+                 "interface" => interface_name,
+                 "interface_major_version" => "1"
+               }
+
+        :ok
+      end)
+
+      expect(Core.Interface, :maybe_handle_cache_miss, 2, fn nil, ^interface_name, _state ->
+        {:error, :interface_not_found}
+      end)
+
+      Mox.expect(ClientMock, :publish, fn _data ->
+        {:ok, %{local_matches: 1, remote_matches: 0}}
+      end)
+
+      expect(MessageTracker, :ack_delivery, fn ^message_tracker, ^message_id -> :ok end)
+
+      new_state =
+        ControlHandler.handle_control(
+          state,
+          "/emptyCache",
+          "",
+          message_id,
+          0
+        )
+
+      topic = "interface_installed:#{state.realm}:#{interface_name}:#{major_version}"
+      assert MapSet.member?(new_state.subscribed_topics, topic)
+
+      msg = {:interface_installed, interface_name, major_version}
+      Phoenix.PubSub.broadcast(Astarte.DataUpdaterPlant.PubSub, topic, msg)
+      assert_receive ^msg
+      Phoenix.PubSub.unsubscribe(Astarte.DataUpdaterPlant.PubSub, topic)
+    end
+
+    test "does not duplicate subscription if topic is already subscribed",
+         context do
+      %{state: state, message_tracker: message_tracker, message_id: message_id} = context
+
+      interface_name = "com.example.Interface"
+      major_version = 1
+      topic = "interface_installed:#{state.realm}:#{interface_name}:#{major_version}"
+
+      state = %{
+        state
+        | introspection: %{interface_name => major_version},
+          subscribed_topics: MapSet.new([topic])
+      }
+
+      Phoenix.PubSub.subscribe(Astarte.DataUpdaterPlant.PubSub, topic)
+
+      expect(Core.Trigger, :execute_device_error_triggers, fn _state,
+                                                              "interface_loading_failed",
+                                                              metadata,
+                                                              _ts ->
+        assert metadata == %{
+                 "interface" => interface_name,
+                 "interface_major_version" => "1"
+               }
+
+        :ok
+      end)
+
+      expect(Core.Interface, :maybe_handle_cache_miss, 2, fn nil, ^interface_name, _state ->
+        {:error, :interface_not_found}
+      end)
+
+      Mox.expect(ClientMock, :publish, fn _data ->
+        {:ok, %{local_matches: 1, remote_matches: 0}}
+      end)
+
+      expect(MessageTracker, :ack_delivery, fn ^message_tracker, ^message_id -> :ok end)
+
+      new_state =
+        ControlHandler.handle_control(
+          state,
+          "/emptyCache",
+          "",
+          message_id,
+          0
+        )
+
+      assert new_state.subscribed_topics == MapSet.new([topic])
+
+      msg = {:interface_installed, interface_name, major_version}
+      Phoenix.PubSub.broadcast(Astarte.DataUpdaterPlant.PubSub, topic, msg)
+      assert_receive ^msg
+      refute_receive ^msg
+      Phoenix.PubSub.unsubscribe(Astarte.DataUpdaterPlant.PubSub, topic)
+    end
+
     test "discards the message if interface loading fails", context do
       %{state: state, message_tracker: message_tracker, message_id: message_id} = context
 

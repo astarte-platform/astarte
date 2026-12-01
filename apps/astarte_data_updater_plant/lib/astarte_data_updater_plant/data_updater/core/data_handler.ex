@@ -269,7 +269,33 @@ defmodule Astarte.DataUpdaterPlant.DataUpdater.Core.DataHandler do
       |> Core.Interface.maybe_handle_cache_miss(interface, state)
 
     case cache_miss do
-      {:error, :interface_loading_failed} ->
+      {:error, reason} when reason in [:interface_loading_failed, :interface_not_found] ->
+        # Track interface cache miss
+        :telemetry.execute(
+          [:astarte, :data_updater_plant, :data_handler, :interface_cache_miss],
+          %{},
+          %{realm: state.realm, interface: interface, result: "failed"}
+        )
+
+        major_version = Map.get(state.introspection, interface)
+
+        error = %{
+          message: "Cannot load interface: #{interface}.",
+          logger_metadata: [tag: "interface_loading_failed"],
+          error_name: "interface_loading_failed",
+          interface_major_version: major_version
+        }
+
+        context =
+          handle_missing_interface_subscription(context, interface, major_version, reason)
+
+        if reason == :interface_not_found do
+          Core.Error.handle_error(context, error, ask_clean_session: false)
+        else
+          Core.Error.handle_error(context, error)
+        end
+
+      {:error, :interface_not_in_introspection} ->
         # Track interface cache miss
         :telemetry.execute(
           [:astarte, :data_updater_plant, :data_handler, :interface_cache_miss],
@@ -278,9 +304,9 @@ defmodule Astarte.DataUpdaterPlant.DataUpdater.Core.DataHandler do
         )
 
         error = %{
-          message: "Cannot load interface: #{interface}.",
-          logger_metadata: [tag: "interface_loading_failed"],
-          error_name: "interface_loading_failed"
+          message: "Interface not in introspection: #{interface}.",
+          logger_metadata: [tag: "interface_not_in_introspection"],
+          error_name: "interface_not_in_introspection"
         }
 
         Core.Error.handle_error(context, error)
@@ -522,6 +548,28 @@ defmodule Astarte.DataUpdaterPlant.DataUpdater.Core.DataHandler do
       :ok
     end
   end
+
+  defp handle_missing_interface_subscription(
+         context,
+         interface,
+         major_version,
+         :interface_not_found
+       )
+       when not is_nil(major_version) do
+    %{state: state} = context
+    topic = "interface_installed:#{state.realm}:#{interface}:#{major_version}"
+
+    if MapSet.member?(state.subscribed_topics, topic) do
+      context
+    else
+      Phoenix.PubSub.subscribe(Astarte.DataUpdaterPlant.PubSub, topic)
+      new_state = %{state | subscribed_topics: MapSet.put(state.subscribed_topics, topic)}
+      %{context | state: new_state}
+    end
+  end
+
+  defp handle_missing_interface_subscription(context, _interface, _major_version, _reason),
+    do: context
 
   def update_stats(state, interface, major, path, payload) do
     exchanged_bytes = byte_size(payload) + byte_size(interface) + byte_size(path)

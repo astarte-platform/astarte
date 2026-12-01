@@ -50,6 +50,7 @@ defmodule Astarte.DataUpdaterPlant.DataUpdater.Core.Error do
     message: String.t(),
     tag: String.t(),
     error_name: String.t(),
+    interface_major_version: optional(integer() | String.t())
   }
 
   The first two for the logging and the latter to execute device error triggers.
@@ -98,13 +99,7 @@ defmodule Astarte.DataUpdaterPlant.DataUpdater.Core.Error do
       %{realm: state.realm}
     )
 
-    base64_payload = Base.encode64(payload)
-
-    error_metadata = %{
-      "interface" => inspect(interface),
-      "path" => inspect(path),
-      "base64_payload" => base64_payload
-    }
+    error_metadata = build_error_metadata(interface, path, payload, error)
 
     if execute_error_triggers,
       do:
@@ -119,4 +114,26 @@ defmodule Astarte.DataUpdaterPlant.DataUpdater.Core.Error do
       do: Core.DataHandler.update_stats(state, interface, nil, path, payload),
       else: state
   end
+
+  defp build_error_metadata(interface, path, payload, error) do
+    base64_payload = Base.encode64(payload)
+
+    %{
+      "interface" => format_interface_name(interface),
+      "path" => inspect(path),
+      "base64_payload" => base64_payload
+    }
+    |> maybe_put_interface_major_version(error)
+  end
+
+  defp format_interface_name(%Astarte.Core.Interface{name: name}), do: name
+  defp format_interface_name(name) when is_binary(name), do: name
+  defp format_interface_name(_other), do: ""
+
+  defp maybe_put_interface_major_version(meta, %{interface_major_version: major})
+       when not is_nil(major) do
+    Map.put(meta, "interface_major_version", to_string(major))
+  end
+
+  defp maybe_put_interface_major_version(meta, _error), do: meta
 end

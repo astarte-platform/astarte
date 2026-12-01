@@ -112,5 +112,6 @@ defmodule Astarte.DataUpdaterPlant.DataUpdater.State do
     field :last_deletion_in_progress_refresh, non_neg_integer(), default: 0
     field :last_datastream_maximum_retention_refresh, non_neg_integer(), default: 0
     field :capabilities, Capabilities.t(), default: %Capabilities{}
+    field :subscribed_topics, MapSet.t(), default: MapSet.new()
   end
 end

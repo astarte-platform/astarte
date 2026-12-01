@@ -94,7 +94,7 @@ defmodule Astarte.DataUpdaterPlant.DataUpdater.Core.ErrorTest do
           Core.Trigger,
           :execute_device_error_triggers,
           fn ^state, ^error_name, error_metadata, ^timestamp ->
-            expected_interface = inspect(interface)
+            expected_interface = interface.name
             expected_path = inspect(path)
             expected_payload = Base.encode64(payload)
 
