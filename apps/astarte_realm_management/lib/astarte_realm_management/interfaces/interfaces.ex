@@ -34,6 +34,7 @@ defmodule Astarte.RealmManagement.Interfaces do
   alias Astarte.RealmManagement.Interfaces.Core
   alias Astarte.RealmManagement.Interfaces.MappingUpdates
   alias Astarte.RealmManagement.Interfaces.Queries
+  alias Astarte.RealmManagement.RPC.DataUpdaterPlant.Client
 
   require Logger
 
@@ -83,12 +84,25 @@ defmodule Astarte.RealmManagement.Interfaces do
           tag: "install_interface_started"
         )
 
+      do_install = fn -> do_install_interface(realm_name, interface, automaton) end
+
       if opts[:async],
-        # TODO: add _ = Logger.metadata(realm: realm_name)
-        do: Task.start(Queries, :install_interface, [realm_name, interface, automaton]),
-        else: Queries.install_interface(realm_name, interface, automaton)
+        do: Task.start(do_install),
+        else: do_install.()
 
       {:ok, interface}
+    end
+  end
+
+  defp do_install_interface(realm_name, interface, automaton) do
+    with :ok <- Queries.install_interface(realm_name, interface, automaton) do
+      Client.interface_installed_rpc(
+        realm_name,
+        interface.name,
+        interface.major_version
+      )
+
+      :ok
     end
   end
 

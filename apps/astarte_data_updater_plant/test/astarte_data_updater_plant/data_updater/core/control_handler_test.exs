@@ -115,6 +115,66 @@ defmodule Astarte.DataUpdaterPlant.DataUpdater.Core.ControlHandlerTest do
       )
     end
 
+    test "emits error triggers, subscribes once, and continues if interface is not found",
+         context do
+      %{state: state, message_tracker: message_tracker, message_id: message_id} = context
+      second_message_id = System.unique_integer()
+
+      interface_name = "com.example.Interface"
+      major_version = 1
+      state = %{state | introspection: %{interface_name => major_version}}
+
+      expect(Core.Trigger, :execute_device_error_triggers, 2, fn _state,
+                                                                 "interface_loading_failed",
+                                                                 metadata,
+                                                                 _ts ->
+        assert metadata == %{
+                 "interface" => interface_name,
+                 "interface_major_version" => "1"
+               }
+
+        :ok
+      end)
+
+      expect(Core.Interface, :maybe_handle_cache_miss, 4, fn nil, ^interface_name, _state ->
+        {:error, :interface_not_found}
+      end)
+
+      Mox.expect(ClientMock, :publish, 2, fn _data ->
+        {:ok, %{local_matches: 1, remote_matches: 0}}
+      end)
+
+      expect(MessageTracker, :ack_delivery, fn ^message_tracker, ^message_id -> :ok end)
+      expect(MessageTracker, :ack_delivery, fn ^message_tracker, ^second_message_id -> :ok end)
+
+      new_state =
+        ControlHandler.handle_control(
+          state,
+          "/emptyCache",
+          "",
+          message_id,
+          0
+        )
+
+      second_state =
+        ControlHandler.handle_control(
+          new_state,
+          "/emptyCache",
+          "",
+          second_message_id,
+          0
+        )
+
+      topic = "interface_installed:#{state.realm}:#{interface_name}:#{major_version}"
+      assert MapSet.member?(second_state.subscribed_topics, topic)
+
+      msg = {:interface_installed, topic, interface_name, major_version}
+      Phoenix.PubSub.broadcast(Astarte.DataUpdaterPlant.PubSub, topic, msg)
+      assert_receive ^msg
+      refute_receive ^msg
+      Phoenix.PubSub.unsubscribe(Astarte.DataUpdaterPlant.PubSub, topic)
+    end
+
     test "discards the message if interface loading fails", context do
       %{state: state, message_tracker: message_tracker, message_id: message_id} = context
 
