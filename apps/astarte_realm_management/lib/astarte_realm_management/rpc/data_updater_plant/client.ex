@@ -35,8 +35,9 @@ defmodule Astarte.RealmManagement.RPC.DataUpdaterPlant.Client do
     server_via_tuple()
     |> GenServer.call({:interface_installed, {realm_name, interface_name, interface_major}})
   catch
-    :exit, reason ->
-      Logger.warning("Failed to notify DUP of interface installation: #{inspect(reason)}")
+    kind, reason ->
+      Logger.warning("Failed to notify DUP of interface installation: #{inspect({kind, reason})}")
+
       {:error, :rpc_failed}
   end
 
