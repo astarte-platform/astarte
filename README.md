@@ -34,8 +34,8 @@ Can't be easier. Pick your favorite machine with at least 4GB of free RAM, make 
 [Docker](https://www.docker.com/), and simply:
 
 ```sh
-$ git clone https://github.com/astarte-platform/astarte.git -b v1.3.6 && cd astarte
-$ docker run -v $(pwd)/compose:/compose astarte/docker-compose-initializer:1.3.5
+$ git clone https://github.com/astarte-platform/astarte.git -b v1.3.7 && cd astarte
+$ docker run -v $(pwd)/compose:/compose astarte/docker-compose-initializer:1.3.7
 $ docker compose pull
 $ docker compose up -d
 ```

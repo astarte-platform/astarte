@@ -5,6 +5,19 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/)
 and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.html).
 
+## [1.3.7] - 2026-12-09
+
+### Added
+
+- [astarte_realm_management] Notify data updater plant via RPC upon interface installation.
+- [astarte_data_updater_plant] Include interface details in property loading errors during empty cache.
+- [astarte-dashboard] Display missing interfaces in alert banner.
+
+### Fixed
+
+- [astarte_data_updater_plant] Ensure eventual device deletion in `DeletionScheduler`.
+- [astarte_data_updater_plant] Allow device connection with uninstalled interfaces.
+
 ## [1.3.6] - 2026-10-28
 
 ### Fixed
